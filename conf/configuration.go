@@ -1070,6 +1070,8 @@ func setViperDefaults() {
 	viper.SetDefault("musicfolder", filepath.Join(".", "music"))
 	viper.SetDefault("cachefolder", "")
 	viper.SetDefault("datafolder", ".")
+	// Registered (empty) so ND_DBPATH is picked up; Load fills in the real default from DataFolder.
+	viper.SetDefault("dbpath", "")
 	viper.SetDefault("loglevel", "info")
 	viper.SetDefault("logfile", "")
 	viper.SetDefault("address", "0.0.0.0")

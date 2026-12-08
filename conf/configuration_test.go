@@ -333,6 +333,27 @@ var _ = Describe("Configuration", func() {
 		})
 	})
 
+	Describe("DbPath", func() {
+		load := func() {
+			GinkgoHelper()
+			filename := filepath.Join(GinkgoT().TempDir(), "navidrome.toml")
+			Expect(os.WriteFile(filename, []byte(`DataFolder = "/nd-data"`), 0600)).To(Succeed())
+			conf.InitConfig(filename, true)
+			conf.Load(true)
+		}
+
+		It("defaults to the DataFolder", func() {
+			load()
+			Expect(conf.Server().DbPath).To(Equal(filepath.Join("/nd-data", consts.DefaultDbPath)))
+		})
+
+		It("is read from ND_DBPATH", func() {
+			GinkgoT().Setenv("ND_DBPATH", "/somewhere/else.db?_busy_timeout=5000")
+			load()
+			Expect(conf.Server().DbPath).To(Equal("/somewhere/else.db?_busy_timeout=5000"))
+		})
+	})
+
 	Describe("logFatal", func() {
 		var invalidPath string
 		BeforeEach(func() {
