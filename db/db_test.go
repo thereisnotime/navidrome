@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mattn/go-sqlite3"
 	"github.com/navidrome/navidrome/conf/configtest"
+	"github.com/navidrome/navidrome/consts"
 	"github.com/navidrome/navidrome/db"
 	"github.com/navidrome/navidrome/db/sqlb"
 	"github.com/navidrome/navidrome/log"
@@ -73,6 +77,37 @@ var _ = Describe("IsSchemaEmpty", func() {
 
 	It("returns true if the schema is brand new", func() {
 		Expect(db.IsSchemaEmpty(ctx, database)).To(BeTrue())
+	})
+})
+
+var _ = Describe("Default DSN options", func() {
+	It("lets a reader query a table while another connection holds an open write on it", func() {
+		ctx := GinkgoT().Context()
+		// go-sqlite3 passes URI parameters such as cache= on to SQLite only for file: DSNs
+		_, options, _ := strings.Cut(consts.DefaultDbPath, "?")
+		database, err := sql.Open(db.Dialect, "file:"+filepath.Join(GinkgoT().TempDir(), "test.db")+"?"+options)
+		Expect(err).ToNot(HaveOccurred())
+		DeferCleanup(database.Close)
+		_, err = database.ExecContext(ctx, "CREATE TABLE item (id INTEGER PRIMARY KEY)")
+		Expect(err).ToNot(HaveOccurred())
+
+		writer, err := database.Conn(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		DeferCleanup(writer.Close)
+		tx, err := writer.BeginTx(ctx, nil)
+		Expect(err).ToNot(HaveOccurred())
+		DeferCleanup(tx.Rollback)
+		_, err = tx.ExecContext(ctx, "INSERT INTO item (id) VALUES (1)")
+		Expect(err).ToNot(HaveOccurred())
+
+		reader, err := database.Conn(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		DeferCleanup(reader.Close)
+		readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var count int
+		Expect(reader.QueryRowContext(readCtx, "SELECT count(*) FROM item").Scan(&count)).To(Succeed())
+		Expect(count).To(BeZero())
 	})
 })
 
